@@ -7,7 +7,7 @@ set -euo pipefail
 
 # Commits of dtolnay/rust-toolchain whose action.yml installs its toolchain input. A commit on a
 # version branch ignores that input, so a commit not listed here fails until its action.yml is read.
-reads_input=" 6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 "
+reads_input=" 6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 df2a88e9fe4098bad09cb42c3dec7187f15861fc "
 
 fail() {
   echo "::error::$*" >&2
