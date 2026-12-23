@@ -28,6 +28,7 @@ mkdir -p "$tmp/version/scripts" "$tmp/version/unyt/src-tauri"
 cp "$here/set-app-version.sh" "$here/check-version-contract.sh" "$here/updater-verify.sh" "$tmp/version/scripts/"
 cp "$APP_DIR/Cargo.lock" "$tmp/version/unyt/"
 cp "$APP_DIR/src-tauri/Cargo.toml" "$APP_DIR/src-tauri/tauri.conf.json" "$tmp/version/unyt/src-tauri/"
+[ ! -f "$APP_DIR/src-tauri/Cargo.lock" ] || cp "$APP_DIR/src-tauri/Cargo.lock" "$tmp/version/unyt/src-tauri/"
 probe version "a release writes its version into the app, and the version contract holds" \
   bash -c 'bash "$1/set-app-version.sh" v9.9.9-dev.1 && bash "$1/check-version-contract.sh" v9.9.9-dev.1' _ "$tmp/version/scripts"
 product="$(jq -r .productName "$here/../identity.json")"

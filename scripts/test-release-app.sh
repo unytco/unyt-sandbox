@@ -258,7 +258,9 @@ check "an identity with no app checked out is refused" refuses "is the app check
 versioned="$tmp/versioned"
 mkdir -p "$versioned/scripts" "$versioned/unyt/src-tauri"
 cp "$here/set-app-version.sh" "$here/check-version-contract.sh" "$here/updater-verify.sh" "$versioned/scripts/"
+snapshot() { rm -rf "$tmp/unyt.before"; cp -r "$versioned/unyt" "$tmp/unyt.before"; }
 app_tree() { # [crlf]: an app at version 0.108.0 whose workspace is 0.108.0 too
+  rm -f "$versioned/unyt/src-tauri/Cargo.lock"
   printf '[workspace]\nmembers = ["src-tauri", "crates/cli"]\n\n[workspace.package]\nversion = "0.108.0"\n' \
     >"$versioned/unyt/Cargo.toml"
   printf '[dependencies.serde]\nversion = "1"\n\n[package]\nname = "unyt-app"\nversion = "0.108.0"\n' \
@@ -268,8 +270,12 @@ app_tree() { # [crlf]: an app at version 0.108.0 whose workspace is 0.108.0 too
     '[[package]]' 'name = "unyt_cli"' 'version = "0.108.0"' >"$versioned/unyt/Cargo.lock"
   printf '{"version": "0.108.0", "productName": "Unyt"}\n' >"$versioned/unyt/src-tauri/tauri.conf.json"
   [ "${1:-}" != crlf ] || sed -i 's/$/\r/' "$versioned/unyt/Cargo.lock" "$versioned/unyt/src-tauri/Cargo.toml"
-  rm -rf "$tmp/unyt.before"
-  cp -r "$versioned/unyt" "$tmp/unyt.before"
+  snapshot
+}
+own_workspace() { # src-tauri becomes a workspace of its own, and the app's Cargo.lock entry moves into its lock
+  printf '\n[workspace]\n' >>"$versioned/unyt/src-tauri/Cargo.toml"
+  mv "$versioned/unyt/Cargo.lock" "$versioned/unyt/src-tauri/Cargo.lock"
+  printf '%s\n' '[[package]]' 'name = "unyt_cli"' 'version = "0.108.0"' >"$versioned/unyt/Cargo.lock"
 }
 set_version() { bash "$versioned/scripts/set-app-version.sh" "$@"; }
 contract() { bash "$versioned/scripts/check-version-contract.sh" "$@"; }
@@ -309,6 +315,28 @@ app_tree
 chmod a-w "$versioned/unyt/Cargo.lock"
 check "a Cargo.lock the release cannot write is refused" eval '[[ "$(set_version v0.1.0 2>&1)" == *"cannot write "*/Cargo.lock ]]'
 chmod u+w "$versioned/unyt/Cargo.lock"
+app_tree
+own_workspace
+snapshot
+check "an app whose src-tauri is a workspace of its own gets its version written" set_version v0.110.0
+check "and the version contract holds" test "$(contract v0.110.0)" = 0.110.0
+check "it writes the app package's entry in src-tauri/Cargo.lock" \
+  test "$(changed src-tauri/Cargo.lock)" = '< version = "0.108.0"|> version = "0.110.0"|'
+check "and leaves the root Cargo.lock alone" diff "$tmp/unyt.before/Cargo.lock" "$versioned/unyt/Cargo.lock"
+app_tree
+cp "$versioned/unyt/Cargo.lock" "$versioned/unyt/src-tauri/Cargo.lock"
+snapshot
+check "an app whose src-tauri is a workspace member gets its version written into the root Cargo.lock" \
+  eval 'set_version v0.110.0 && test "$(contract v0.110.0)" = 0.110.0'
+check "and a stray src-tauri/Cargo.lock, which cargo does not read, is left alone" \
+  diff "$tmp/unyt.before/src-tauri/Cargo.lock" "$versioned/unyt/src-tauri/Cargo.lock"
+app_tree
+own_workspace
+rm "$versioned/unyt/src-tauri/Cargo.lock"
+snapshot
+check "an app whose src-tauri is a workspace with no lock of its own is refused, and nothing is written" \
+  eval 'refuses "declares a workspace of its own, but there is no" set_version v0.110.0 && diff -r "$tmp/unyt.before" "$versioned/unyt"'
+check "and the version contract refuses it" refuses "declares a workspace of its own, but there is no" contract v0.108.0
 
 # A stand-in gh: `api <path> [--jq <filter>]` answers from <fixture>/api/<path>.json through the filter,
 # and with --paginate from <fixture>/api/<path>.2.json too,
@@ -517,7 +545,13 @@ mv "$repo/scripts/release-app.sh" "$repo/scripts/release-app.real.sh"
 printf '#!/usr/bin/env bash\n[ "$1" != build-env ] || exit 1\nexec bash "${0%%.sh}.real.sh" "$@"\n' >"$repo/scripts/release-app.sh"
 check "the probe fails a release refused without a reason" probe_says 1 '^FAIL +release'
 mv "$repo/scripts/release-app.real.sh" "$repo/scripts/release-app.sh"
-rm "$probe_app/Cargo.lock"
+printf '[[package]]\nname = "unyt_cli"\nversion = "0.0.1"\n' >"$probe_app/src-tauri/Cargo.lock"
+check "the probe passes an app tree whose src-tauri is a workspace member beside a stray lock" quietly probe
+mv "$probe_app/Cargo.lock" "$probe_app/src-tauri/Cargo.lock"
+printf '[[package]]\nname = "unyt_cli"\nversion = "0.0.1"\n' >"$probe_app/Cargo.lock"
+printf '[workspace]\n' >>"$probe_app/src-tauri/Cargo.toml"
+check "the probe passes an app tree whose src-tauri is a workspace with a lock of its own" quietly probe
+rm "$probe_app/src-tauri/Cargo.lock"
 check "the probe fails an app tree the release cannot write its version into" probe_says 1 '^FAIL +version'
 
 # The smoke reads the repo and the app it was told, or this one's.

@@ -8,9 +8,10 @@ set -euo pipefail
 
 TAG="${1:?usage: check-version-contract.sh <release tag>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source-path=SCRIPTDIR source=updater-verify.sh
+. "$ROOT/scripts/updater-verify.sh"
 CARGO="$ROOT/unyt/src-tauri/Cargo.toml"
 CONF="$ROOT/unyt/src-tauri/tauri.conf.json"
-LOCK="$ROOT/unyt/Cargo.lock"
 
 fail() { echo "version-contract: $*" >&2; exit 1; }
 
@@ -18,7 +19,7 @@ tag_version="${TAG#v}"
 
 [ -f "$CARGO" ] || fail "missing $CARGO (is the unyt submodule checked out?)"
 [ -f "$CONF" ] || fail "missing $CONF"
-[ -f "$LOCK" ] || fail "missing $LOCK"
+LOCK="$(app_lock "$ROOT/unyt")"
 
 package_field() { # <key>
   awk -F'"' -v key="$1" '
@@ -42,6 +43,6 @@ lock_version="$(awk -F'"' -v name="$(package_field name)" '
 [ "$conf_version" = "$cargo_version" ] ||
   fail "tauri.conf.json version $conf_version disagrees with src-tauri Cargo.toml version $cargo_version"
 [ "$lock_version" = "$cargo_version" ] ||
-  fail "Cargo.lock has ${lock_version:-no} version for the app package, not src-tauri Cargo.toml's $cargo_version"
+  fail "$LOCK has ${lock_version:-no} version for the app package, not src-tauri Cargo.toml's $cargo_version"
 
 echo "$cargo_version"
