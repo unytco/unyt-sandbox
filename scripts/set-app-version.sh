@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes the version a release tag names into the app checked out at unyt/: src-tauri/tauri.conf.json,
-# src-tauri/Cargo.toml's [package] version, and that package's entry in the workspace Cargo.lock, so a
+# src-tauri/Cargo.toml's [package] version, and that package's entry in its workspace's Cargo.lock, so a
 # --locked build takes it unchanged:
 #   set-app-version.sh <release tag>      e.g. v0.110.0 or v0.110.0-dev.1
 # The workspace version is left alone: only unyt_cli takes it, and a CLI release stamps the version it
@@ -14,8 +14,8 @@ TAG="${1:?usage: set-app-version.sh <release tag>}"
 APP="$here/../unyt"
 CONF="$APP/src-tauri/tauri.conf.json"
 CARGO="$APP/src-tauri/Cargo.toml"
-LOCK="$APP/Cargo.lock"
-for file in "$CONF" "$CARGO" "$LOCK"; do [ -f "$file" ] || fail "no $file: is the app checked out?"; done
+for file in "$CONF" "$CARGO"; do [ -f "$file" ] || fail "no $file: is the app checked out?"; done
+LOCK="$(app_lock "$APP")"
 n='(0|[1-9][0-9]*)'
 [[ "$TAG" =~ ^v($n\.$n\.$n(-dev\.$n)?)$ ]] || fail "tag $TAG is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-dev.N"
 VERSION="${BASH_REMATCH[1]}"

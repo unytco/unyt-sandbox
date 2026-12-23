@@ -8,6 +8,20 @@ fail() {
 
 sha256() { sha256sum <"$1" | cut -d' ' -f1; } # <file>
 
+# The Cargo.lock cargo builds the app from: src-tauri's own when its Cargo.toml declares a workspace
+# table, [workspace] or [workspace.<key>], and the root one otherwise. Read from the manifest, since a
+# release job may have no Rust toolchain.
+app_lock() { # <app dir with src-tauri/Cargo.toml>
+  local lock="$1/Cargo.lock"
+  if awk '/^[[:space:]]*\[[[:space:]]*workspace[[:space:]]*(\]|\.)/ { found = 1; exit } END { exit !found }' \
+    "$1/src-tauri/Cargo.toml"; then
+    lock="$1/src-tauri/Cargo.lock"
+    [ -f "$lock" ] || fail "$1/src-tauri/Cargo.toml declares a workspace of its own, but there is no $lock"
+  fi
+  [ -f "$lock" ] || fail "no $lock: is the app checked out?"
+  echo "$lock"
+}
+
 asset_name() { echo "unyt_$1_$2_$3-arc_$4"; } # <version> <product> <arc factor> <target and extension>
 
 # A product name as GitHub renames it in an uploaded asset's name.
